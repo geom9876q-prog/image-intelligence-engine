@@ -4,6 +4,8 @@ const AppError = require("../utils/AppError");
 const imageEmbeddingService = require("../services/imageEmbeddingService");
 const imageProcessingService = require("../services/imageProcessingService");
 const boss = require("../config/jobQueue");
+const path = require("path");
+const fs = require("fs/promises");
 
 /*// Create image record
 exports.createImage = catchAsync(async (req, res, next) => {
@@ -97,6 +99,63 @@ exports.processImage = catchAsync(async (req, res, next) => {
         data: {
             jobId,
             imageId
+        }
+    });
+});
+
+exports.serveImage = catchAsync(async (req, res, next) => {
+    const image = await imageRepository.findImageById(
+        req.params.id
+    );
+
+    if (!image) {
+        return next(new AppError("Image not found", 404));
+    }
+
+    const imagePath = path.resolve(process.cwd(), image.file_path);
+
+    res.sendFile(imagePath, (error) => {
+        if (error && !res.headersSent) {
+            next(error);
+        }
+    });
+});
+
+exports.getAllImages = catchAsync(async (req, res, next) => {
+    const images = await imageRepository.findAllImages();
+
+    res.status(200).json({
+        success: true,
+        results: images.length,
+        data: {
+            images
+        }
+    });
+});
+
+
+exports.deleteImage = catchAsync(async (req, res, next) => {
+    const image = await imageRepository.findImageById(req.params.id);
+
+    if (!image) {
+        return next(new AppError("Image not found", 404));
+    }
+
+    const deletedImage = await imageRepository.deleteImage(req.params.id);
+
+    const imagePath = path.resolve(process.cwd(), image.file_path);
+
+    try {
+        await fs.unlink(imagePath);
+    } catch (error) {
+        console.error("Image file deletion failed:", error.message);
+    }
+
+    res.status(200).json({
+        success: true,
+        message: "Image and associated records deleted successfully",
+        data: {
+            image: deletedImage
         }
     });
 });

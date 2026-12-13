@@ -27,6 +27,32 @@ async function findImageById(imageId) {
     return result.rows[0] || null;
 }
 
+
+async function findAllImages() {
+    const query = `
+        SELECT
+            id,
+            file_name,
+            file_path,
+            subject,
+            category,
+            attributes,
+            caption,
+            confidence,
+            processing_status,
+            classification_review_status,
+            created_at,
+            updated_at
+        FROM images
+        ORDER BY created_at DESC
+    `;
+
+    const result = await pool.query(query);
+
+    return result.rows;
+}
+
+
 async function updateImageMetadata(imageId, metadata) {
     const { subject, category, attributes, caption, confidence } = metadata;
 
@@ -70,9 +96,25 @@ async function updateImageStatus(imageId, status) {
     return result.rows[0] || null;
 }
 
+
+async function deleteImage(imageId) {
+    const query = `
+        DELETE FROM images
+        WHERE id = $1
+        RETURNING *
+    `;
+
+    const result = await pool.query(query, [imageId]);
+
+    return result.rows[0] || null;
+}
+
+
 module.exports = {
     createImage,
     findImageById,
-     updateImageMetadata,
-     updateImageStatus
+    findAllImages,
+    updateImageMetadata,
+    updateImageStatus,
+    deleteImage
 };

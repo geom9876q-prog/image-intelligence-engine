@@ -5,9 +5,16 @@ const imageRoutes = require("./routes/imageRoutes");
 const postRoutes = require("./routes/postRoutes");
 const boss = require("./config/jobQueue");
 const registerImageWorker = require("./workers/imageWorker.js");
-
+const cors = require("cors");
+const authRoutes = require("./routes/authRoutes");
 
 const app = express();
+
+app.use(cors({
+    origin: "http://localhost:5173"
+}));
+
+app.use(express.json());
 
 const PORT = 3000;
 
@@ -16,6 +23,7 @@ app.use(express.json());
 
 app.use("/api/images", imageRoutes);
 app.use("/api/posts", postRoutes);
+app.use("/api/auth", authRoutes);
 
 // Health check endpoint
 app.get("/health", (req, res) => {
