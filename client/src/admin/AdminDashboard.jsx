@@ -1,26 +1,32 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
     getAdminImages,
     deleteAdminImage,
-    uploadAdminImage
+    uploadAdminImage,
+    processAdminImage
 } from "../services/api";
 
-const API_BASE_URL = "http://localhost:3000/api";
+const API_BASE_URL = `${
+    import.meta.env.VITE_API_BASE_URL || "http://localhost:3000"
+}/api`;
 
 function AdminDashboard({ token, onLogout }) {
     const [images, setImages] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [deletingId, setDeletingId] = useState(null);
+    const [processingId, setProcessingId] = useState(null);
     const [message, setMessage] = useState("");
 
     const [selectedFile, setSelectedFile] = useState(null);
     const [previewUrl, setPreviewUrl] = useState("");
     const [uploading, setUploading] = useState(false);
 
-    // Fetch all admin images
-    async function fetchImages() {
+    const previewUrlRef = useRef(null);
+
+    // Fetch images for refresh and after upload
+    const fetchImages = useCallback(async () => {
         try {
             setLoading(true);
             setError("");
@@ -32,24 +38,54 @@ function AdminDashboard({ token, onLogout }) {
         } finally {
             setLoading(false);
         }
-    }
-
-    useEffect(() => {
-        fetchImages();
     }, [token]);
 
-    // Generate and clean up image preview URL
+    // Initial fetch when token changes
     useEffect(() => {
-        if (!selectedFile) {
-            setPreviewUrl("");
-            return;
+        let active = true;
+
+        getAdminImages(token)
+            .then((result) => {
+                if (active) {
+                    setImages(result.data.images || []);
+                    setError("");
+                }
+            })
+            .catch((err) => {
+                if (active) {
+                    setError(err.message || "Failed to load images");
+                }
+            })
+            .finally(() => {
+                if (active) {
+                    setLoading(false);
+                }
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [token]);
+
+    // Clean up preview URL when component unmounts
+    useEffect(() => {
+        return () => {
+            if (previewUrlRef.current) {
+                URL.revokeObjectURL(previewUrlRef.current);
+            }
+        };
+    }, []);
+
+    // Clear selected file and preview
+    function clearPreview() {
+        if (previewUrlRef.current) {
+            URL.revokeObjectURL(previewUrlRef.current);
+            previewUrlRef.current = null;
         }
 
-        const url = URL.createObjectURL(selectedFile);
-        setPreviewUrl(url);
-
-        return () => URL.revokeObjectURL(url);
-    }, [selectedFile]);
+        setPreviewUrl("");
+        setSelectedFile(null);
+    }
 
     // Handle file selection and validation
     function handleFileChange(e) {
@@ -69,17 +105,25 @@ function AdminDashboard({ token, onLogout }) {
         if (!allowedTypes.includes(file.type)) {
             setError("Only JPEG, PNG, and WebP images are allowed.");
             e.target.value = "";
-            setSelectedFile(null);
+            clearPreview();
             return;
         }
 
         if (file.size > 5 * 1024 * 1024) {
             setError("Image size must be 5MB or less.");
             e.target.value = "";
-            setSelectedFile(null);
+            clearPreview();
             return;
         }
 
+        if (previewUrlRef.current) {
+            URL.revokeObjectURL(previewUrlRef.current);
+        }
+
+        const url = URL.createObjectURL(file);
+
+        previewUrlRef.current = url;
+        setPreviewUrl(url);
         setSelectedFile(file);
     }
 
@@ -94,7 +138,7 @@ function AdminDashboard({ token, onLogout }) {
 
             await uploadAdminImage(selectedFile, token);
 
-            setSelectedFile(null);
+            clearPreview();
 
             const fileInput = document.getElementById("image-upload");
             if (fileInput) fileInput.value = "";
@@ -136,6 +180,30 @@ function AdminDashboard({ token, onLogout }) {
         }
     }
 
+    // Trigger AI image processing
+    async function handleProcess(image) {
+        try {
+            setProcessingId(image.id);
+            setError("");
+            setMessage("");
+
+            const result = await processAdminImage(image.id, token);
+
+            setMessage(
+                result.message || "Image processing job queued successfully."
+            );
+        } catch (err) {
+            setError(err.message || "Failed to start image processing");
+        } finally {
+            setProcessingId(null);
+        }
+    }
+
+    // Manual refresh
+    function handleRefresh() {
+        fetchImages();
+    }
+
     return (
         <div className="min-h-screen bg-slate-50">
 
@@ -161,15 +229,25 @@ function AdminDashboard({ token, onLogout }) {
 
             <main className="mx-auto max-w-7xl px-6 py-10">
 
-                {/* Header */}
-                <div className="mb-10">
-                    <h2 className="text-3xl font-extrabold text-slate-900">
-                        Image Library
-                    </h2>
+                {/* Header + Manual Refresh */}
+                <div className="mb-10 flex items-center justify-between">
+                    <div>
+                        <h2 className="text-3xl font-extrabold text-slate-900">
+                            Image Library
+                        </h2>
 
-                    <p className="mt-2 text-slate-500">
-                        View and manage your uploaded images.
-                    </p>
+                        <p className="mt-2 text-slate-500">
+                            View and manage your uploaded images.
+                        </p>
+                    </div>
+
+                    <button
+                        onClick={handleRefresh}
+                        disabled={loading}
+                        className="rounded-xl bg-violet-600 px-5 py-3 font-bold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {loading ? "Refreshing..." : "↻ Refresh"}
+                    </button>
                 </div>
 
                 {/* Upload Section */}
@@ -313,10 +391,27 @@ function AdminDashboard({ token, onLogout }) {
                                         </p>
                                     </div>
 
+                                    {/* Process Image Button */}
+                                    <button
+                                        onClick={() => handleProcess(image)}
+                                        disabled={
+                                            processingId === image.id ||
+                                            image.processing_status === "processing"
+                                        }
+                                        className="mt-5 w-full rounded-xl bg-violet-600 px-4 py-3 font-bold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                        {processingId === image.id
+                                            ? "Queuing..."
+                                            : image.processing_status === "processing"
+                                                ? "Processing..."
+                                                : "⚡ Process Image"}
+                                    </button>
+
+                                    {/* Delete Image Button */}
                                     <button
                                         onClick={() => handleDelete(image)}
                                         disabled={deletingId === image.id}
-                                        className="mt-5 w-full rounded-xl border border-red-200 bg-red-50 px-4 py-3 font-bold text-red-600 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                        className="mt-3 w-full rounded-xl border border-red-200 bg-red-50 px-4 py-3 font-bold text-red-600 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
                                     >
                                         {deletingId === image.id
                                             ? "Deleting..."
@@ -335,4 +430,6 @@ function AdminDashboard({ token, onLogout }) {
 }
 
 export default AdminDashboard;
+
+
 

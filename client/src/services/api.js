@@ -1,5 +1,5 @@
 
-const API_BASE_URL = "http://localhost:3000/api";
+const API_BASE_URL = `${import.meta.env.VITE_API_BASE_URL || "http://localhost:3000"}/api`;
 
 export async function createPost(title, content) {
     const response = await fetch(`${API_BASE_URL}/posts`, {
@@ -110,6 +110,30 @@ export async function uploadAdminImage(file, token) {
 
     return data;
 }
+
+
+export async function processAdminImage(imageId, token) {
+    const response = await fetch(
+        `${API_BASE_URL}/images/${imageId}/process`,
+        {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${token}`
+            }
+        }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(
+            data.message || "Failed to start image processing"
+        );
+    }
+
+    return data;
+}
+
 
 
 

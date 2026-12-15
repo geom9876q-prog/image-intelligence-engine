@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { createPost, getMatchingImages } from "./services/api";
 
-const API_BASE_URL = "http://localhost:3000/api";
+const API_BASE_URL = `${import.meta.env.VITE_API_BASE_URL || "http://localhost:3000"}/api`;
 
 function App() {
   const [title, setTitle] = useState("");
@@ -43,7 +43,6 @@ function App() {
           ? "Here are your recommended images."
           : "No confident image matches found. Try another article."
       );
-
     } catch (err) {
       setError(err.message || "Something went wrong.");
     } finally {
@@ -71,9 +70,18 @@ function App() {
           Intelligence
         </h1>
 
-        <span className="rounded-full border border-violet-100 bg-white px-5 py-2 text-sm font-bold text-violet-700 shadow-sm">
-          ✨ AI Powered
-        </span>
+        <div className="flex items-center gap-3">
+          <a
+            href="/admin"
+            className="rounded-full border border-violet-200 bg-white px-4 py-2 text-sm font-bold text-violet-700 shadow-sm transition hover:bg-violet-50 hover:shadow-md"
+          >
+            Admin Login
+          </a>
+
+          <span className="hidden rounded-full border border-violet-100 bg-white px-5 py-2 text-sm font-bold text-violet-700 shadow-sm sm:inline-block">
+            ✨ AI Powered
+          </span>
+        </div>
       </nav>
 
       {/* Main container */}
@@ -265,5 +273,6 @@ function App() {
 }
 
 export default App;
+
 
 

@@ -56,11 +56,11 @@ async function analyzeWithGemini(imageBuffer, mimeType) {
             }
         ],
         config: {
-            responseMimeType: "application/json" //strict way to tell give only JSON
+            responseMimeType: "application/json"
         }
     });
 
-        return {
+    return {
         text: response.text,
         provider: "gemini",
         model: process.env.GEMINI_VISION_MODEL,
@@ -98,7 +98,7 @@ async function analyzeWithGroq(imageBuffer, mimeType) {
         max_completion_tokens: 1024
     });
 
-        return {
+    return {
         text: response.choices[0].message.content,
         provider: "groq",
         model: process.env.GROQ_VISION_MODEL,
@@ -107,7 +107,13 @@ async function analyzeWithGroq(imageBuffer, mimeType) {
     };
 }
 
-async function analyzeImage(imagePath) {
+// Accept provider functions as dependencies.
+async function analyzeImage(imagePath, providers = {}) {
+    const {
+        geminiAnalyzer = analyzeWithGemini,
+        groqAnalyzer = analyzeWithGroq
+    } = providers;
+
     const absolutePath = path.resolve(imagePath);
     const imageBuffer = await fs.readFile(absolutePath);
 
@@ -131,7 +137,7 @@ async function analyzeImage(imagePath) {
     try {
         console.log("Trying Gemini Vision...");
 
-        rawResponse = await analyzeWithGemini(imageBuffer, mimeType);
+        rawResponse = await geminiAnalyzer(imageBuffer, mimeType);
 
         console.log("Gemini Vision succeeded.");
     } catch (error) {
@@ -141,18 +147,15 @@ async function analyzeImage(imagePath) {
 
         console.warn("Gemini temporarily unavailable. Switching to Groq...");
 
-        rawResponse = await analyzeWithGroq(imageBuffer, mimeType);
+        rawResponse = await groqAnalyzer(imageBuffer, mimeType);
 
         console.log("Groq Vision succeeded.");
     }
 
-    // 1. Parse the AI-generated JSON
     const parsedResponse = JSON.parse(rawResponse.text);
 
-    // 2. Validate the image metadata
     const validatedData = imageSchema.parse(parsedResponse);
 
-    // 3. Return metadata and usage information
     return {
         metadata: validatedData,
         provider: rawResponse.provider,
@@ -163,5 +166,6 @@ async function analyzeImage(imagePath) {
 }
 
 module.exports = {
-    analyzeImage
+    analyzeImage,
+    isTemporaryProviderError
 };

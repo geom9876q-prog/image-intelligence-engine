@@ -1,3 +1,5 @@
+require("dotenv").config();
+
 const express = require("express");
 const pool = require("./config/db.js");
 const errorMiddleware = require("./middleware/errorMiddleware");
@@ -10,22 +12,22 @@ const authRoutes = require("./routes/authRoutes");
 
 const app = express();
 
+const PORT = Number(process.env.PORT) || 3000;
+
+const allowedOrigins = (
+    process.env.CLIENT_URL || "http://localhost:5173"
+).split(",").map(origin => origin.trim());
+
 app.use(cors({
-    origin: "http://localhost:5173"
+    origin: allowedOrigins
 }));
 
-app.use(express.json());
-
-const PORT = 3000;
-
-// Middleware to read JSON request bodies
 app.use(express.json());
 
 app.use("/api/images", imageRoutes);
 app.use("/api/posts", postRoutes);
 app.use("/api/auth", authRoutes);
 
-// Health check endpoint
 app.get("/health", (req, res) => {
     res.status(200).json({
         success: true,
@@ -42,7 +44,6 @@ app.get("/health/db", async (req, res) => {
             message: "Database connected successfully",
             time: result.rows[0].now
         });
-
     } catch (error) {
         console.error("Database connection failed:", error.message);
 
@@ -53,25 +54,22 @@ app.get("/health/db", async (req, res) => {
     }
 });
 
-// Start the server
+app.use(errorMiddleware);
+
 async function startServer() {
     try {
         await boss.start();
-
         await registerImageWorker();
 
         console.log("Background job queue started");
 
-        app.listen(PORT, () => {
-            console.log(`Server running on http://localhost:${PORT}`);
+        app.listen(PORT, "0.0.0.0", () => {
+            console.log(`Server running on port ${PORT}`);
         });
-
     } catch (error) {
         console.error("Server startup failed:", error);
         process.exit(1);
     }
 }
-
-app.use(errorMiddleware);
 
 startServer();
