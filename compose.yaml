@@ -1,4 +1,3 @@
-
 services:
   db:
     image: pgvector/pgvector:pg17
@@ -9,9 +8,6 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-
-    ports:
-      - "${POSTGRES_PORT}:5432"
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -29,9 +25,6 @@ services:
 
     container_name: image-matcher-backend
     restart: unless-stopped
-
-    ports:
-      - "3000:3000"
 
     env_file:
       - .env
@@ -51,14 +44,12 @@ services:
     build:
       context: ./client
       dockerfile: Dockerfile
-      args:
-        VITE_API_BASE_URL: http://localhost:3000
 
     container_name: image-matcher-frontend
     restart: unless-stopped
 
     ports:
-      - "5173:80"
+      - "80:80"
 
     depends_on:
       - backend
